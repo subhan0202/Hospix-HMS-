@@ -308,3 +308,24 @@ Stage Summary:
 - Final deliverable: /home/z/my-project/docs/Hospital_Management_System_User_Guide.docx (3.6 MB, 53 pages, 17 screenshots, 146-entry TOC).
 - Accurate to the actual application — every documented feature, field, status, role, and workflow was verified against the source code.
 - Ready for university/client submission and end-user training.
+
+---
+Task ID: 5
+Agent: main
+Task: Generate professional Word User Guide (.docx) from actual application
+
+Work Log:
+- Loaded docx skill (create route + report scene + design-system + common-rules + toc reference).
+- Inspected actual application source to gather accurate facts: package versions (Next.js 16, TS 5, Prisma 6), 7 demo accounts with exact emails, role-to-module permission matrix from src/lib/types.ts, medicine categories from pharmacy-view, all module fields/workflows from the view files and API routes.
+- Selected MC-1 Medical Blue palette + R1 (Pure Paragraph Left) cover recipe per design-system routing (medical industry → R1 + MC-1).
+- Wrote scripts/generate-user-guide.js (1240+ lines): cover (R1 recipe with calcTitleLayout/calcCoverSpacing, 16838 wrapper, allNoBorders, margin:0 section), 3-section architecture (cover / TOC Roman numerals / body Arabic numerals reset to 1), 28 numbered sections matching the user's requested structure, 25 data tables, field-reference tables, callout boxes (Tip/Note/Warning), numbered step lists, code blocks for commands, headers (right-aligned title with accent bottom border) + footers (centered page number).
+- Fixed syntax errors (extra closing parens in fieldRef calls) and heading-level skip (FAQ used h3 under h1 → restructured with h2 + bold pRich question lines).
+- Ran add_toc_placeholders.py --auto → 162 headings indexed, exit 0.
+- Ran postcheck.py → 0 errors, 2 minor warnings (1 expected section-separator PageBreak; line-spacing variation from intentional code/callout/body styling; Consolas font fallback for code blocks only).
+- Converted to PDF (45 pages, A4) and visually verified via VLM: cover (professional, MC-1 medical blue, title/subtitle/meta all present), TOC (multi-page, dotted leaders, page numbers, all sections listed), body pages (Section 4 Login with numbered list + demo accounts table with blue headers, Section 28 Appendix ending cleanly at page 37).
+
+Stage Summary:
+- Delivered /home/z/my-project/Hospital_Management_System_User_Guide.docx (53 KB, 45 pages).
+- All content based strictly on the actual application — no invented features. Every documented field, status, role, module, and workflow exists in the codebase.
+- Professional formatting: MC-1 Medical Blue theme, R1 cover, auto-TOC (162 entries, refreshable via right-click → Update Field), 3-zone page numbering (cover hidden / TOC Roman / body Arabic from 1), headers + footers, 25 tables, callout boxes, code blocks, numbered procedures.
+- Ready for university submission, client presentation, or end-user training.

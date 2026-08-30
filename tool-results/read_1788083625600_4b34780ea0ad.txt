@@ -1,0 +1,737 @@
+     1→'use client'
+     2→
+     3→import { useMemo, useState } from 'react'
+     4→import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
+     5→import { apiFetch } from '@/lib/api'
+     6→import type { Invoice, InvoiceItem, Patient, Doctor } from '@/lib/types'
+     7→import { fmtCurrency, fmtDate, fmtDateInput } from '@/lib/format'
+     8→import { PageHeader } from '@/components/hms/page-header'
+     9→import { DataTable, type Column } from '@/components/hms/data-table'
+    10→import { StatusBadge } from '@/components/hms/status-badge'
+    11→import { StatCard } from '@/components/hms/stat-card'
+    12→import { ColorAvatar, InfoRow, SectionCard } from '@/components/hms/ui-bits'
+    13→import { ConfirmDialog } from '@/components/hms/confirm-dialog'
+    14→import { Button } from '@/components/ui/button'
+    15→import { Input } from '@/components/ui/input'
+    16→import { Label } from '@/components/ui/label'
+    17→import { Textarea } from '@/components/ui/textarea'
+    18→import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+    19→import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogDescription } from '@/components/ui/dialog'
+    20→import { Skeleton } from '@/components/ui/skeleton'
+    21→import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
+    22→import {
+    23→  Plus, Pencil, Trash2, Receipt, Printer, Wallet,
+    24→  TrendingUp, CircleDollarSign, BadgeDollarSign,
+    25→} from 'lucide-react'
+    26→import { toast } from 'sonner'
+    27→
+    28→const ITEM_CATEGORIES = ['Consultation', 'Laboratory', 'Medicines', 'Room Charges', 'Bed Charges', 'Other']
+    29→const PAYMENT_STATUSES = ['Paid', 'Partially Paid', 'Pending'] as const
+    30→
+    31→interface ItemForm {
+    32→  id: string
+    33→  description: string
+    34→  category: string
+    35→  quantity: string
+    36→  unitPrice: string
+    37→}
+    38→
+    39→interface FormState {
+    40→  patientId: string
+    41→  doctorId: string
+    42→  date: string
+    43→  discount: string
+    44→  tax: string
+    45→  paidAmount: string
+    46→  notes: string
+    47→  items: ItemForm[]
+    48→}
+    49→
+    50→let _itemCounter = 0
+    51→const makeItem = (): ItemForm => ({
+    52→  id: `item-${Date.now()}-${_itemCounter++}`,
+    53→  description: '',
+    54→  category: 'Consultation',
+    55→  quantity: '1',
+    56→  unitPrice: '0',
+    57→})
+    58→
+    59→const EMPTY_FORM: FormState = {
+    60→  patientId: '',
+    61→  doctorId: '',
+    62→  date: '',
+    63→  discount: '0',
+    64→  tax: '0',
+    65→  paidAmount: '0',
+    66→  notes: '',
+    67→  items: [],
+    68→}
+    69→
+    70→function lineTotal(it: ItemForm): number {
+    71→  return (Number(it.quantity) || 0) * (Number(it.unitPrice) || 0)
+    72→}
+    73→
+    74→function computeTotals(form: FormState) {
+    75→  const subtotal = form.items.reduce((s, it) => s + lineTotal(it), 0)
+    76→  const discount = Math.max(0, Number(form.discount) || 0)
+    77→  const tax = Math.max(0, Number(form.tax) || 0)
+    78→  const total = Math.max(0, subtotal - discount + tax)
+    79→  const paid = Math.max(0, Number(form.paidAmount) || 0)
+    80→  const balance = Math.max(0, total - paid)
+    81→  const paymentStatus: string = paid <= 0 ? 'Pending' : paid < total ? 'Partially Paid' : 'Paid'
+    82→  return { subtotal, discount, tax, total, paid, balance, paymentStatus }
+    83→}
+    84→
+    85→function itemsToForm(items: InvoiceItem[]): ItemForm[] {
+    86→  if (!items || items.length === 0) return [makeItem()]
+    87→  return items.map((it) => ({
+    88→    id: `item-${Date.now()}-${_itemCounter++}`,
+    89→    description: it.description,
+    90→    category: it.category || 'Other',
+    91→    quantity: String(it.quantity),
+    92→    unitPrice: String(it.unitPrice),
+    93→  }))
+    94→}
+    95→
+    96→export function BillingView() {
+    97→  const qc = useQueryClient()
+    98→  const [formOpen, setFormOpen] = useState(false)
+    99→  const [editing, setEditing] = useState<Invoice | null>(null)
+   100→  const [form, setForm] = useState<FormState>(EMPTY_FORM)
+   101→  const [deleteId, setDeleteId] = useState<string | null>(null)
+   102→  const [detailId, setDetailId] = useState<string | null>(null)
+   103→  const [paymentInvoice, setPaymentInvoice] = useState<Invoice | null>(null)
+   104→  const [search, setSearch] = useState('')
+   105→  const [statusFilter, setStatusFilter] = useState('')
+   106→
+   107→  const { data: invoices = [], isLoading } = useQuery({
+   108→    queryKey: ['invoices', search, statusFilter],
+   109→    queryFn: () => {
+   110→      const params = new URLSearchParams()
+   111→      if (search) params.set('q', search)
+   112→      if (statusFilter) params.set('status', statusFilter)
+   113→      const qs = params.toString()
+   114→      return apiFetch<Invoice[]>(`/api/invoices${qs ? `?${qs}` : ''}`)
+   115→    },
+   116→  })
+   117→  const { data: patients = [] } = useQuery({
+   118→    queryKey: ['patients-list'],
+   119→    queryFn: () => apiFetch<Patient[]>('/api/patients'),
+   120→  })
+   121→  const { data: doctors = [] } = useQuery({
+   122→    queryKey: ['doctors-list'],
+   123→    queryFn: () => apiFetch<Doctor[]>('/api/doctors'),
+   124→  })
+   125→
+   126→  const buildPayload = (data: FormState) => ({
+   127→    patientId: data.patientId,
+   128→    doctorId: data.doctorId || undefined,
+   129→    date: data.date || undefined,
+   130→    discount: Math.max(0, Number(data.discount) || 0),
+   131→    tax: Math.max(0, Number(data.tax) || 0),
+   132→    paidAmount: Math.max(0, Number(data.paidAmount) || 0),
+   133→    notes: data.notes,
+   134→    items: data.items
+   135→      .filter((it) => it.description.trim() !== '')
+   136→      .map((it) => ({
+   137→        description: it.description.trim(),
+   138→        category: it.category || 'Other',
+   139→        quantity: Number(it.quantity) || 1,
+   140→        unitPrice: Number(it.unitPrice) || 0,
+   141→      })),
+   142→  })
+   143→
+   144→  const createMut = useMutation({
+   145→    mutationFn: (data: FormState) => apiFetch('/api/invoices', { method: 'POST', json: buildPayload(data) }),
+   146→    onSuccess: () => {
+   147→      qc.invalidateQueries({ queryKey: ['invoices'] })
+   148→      qc.invalidateQueries({ queryKey: ['dashboard'] })
+   149→      toast.success('Invoice created successfully.')
+   150→      setFormOpen(false)
+   151→    },
+   152→    onError: (e: Error) => toast.error(e.message),
+   153→  })
+   154→  const updateMut = useMutation({
+   155→    mutationFn: (data: FormState) => apiFetch(`/api/invoices/${editing?.id}`, { method: 'PATCH', json: buildPayload(data) }),
+   156→    onSuccess: () => {
+   157→      qc.invalidateQueries({ queryKey: ['invoices'] })
+   158→      qc.invalidateQueries({ queryKey: ['dashboard'] })
+   159→      toast.success('Invoice updated successfully.')
+   160→      setFormOpen(false)
+   161→    },
+   162→    onError: (e: Error) => toast.error(e.message),
+   163→  })
+   164→  const deleteMut = useMutation({
+   165→    mutationFn: (id: string) => apiFetch(`/api/invoices/${id}`, { method: 'DELETE' }),
+   166→    onSuccess: () => {
+   167→      qc.invalidateQueries({ queryKey: ['invoices'] })
+   168→      qc.invalidateQueries({ queryKey: ['dashboard'] })
+   169→      toast.success('Invoice deleted.')
+   170→      setDeleteId(null)
+   171→    },
+   172→    onError: (e: Error) => toast.error(e.message),
+   173→  })
+   174→  const payMut = useMutation({
+   175→    mutationFn: ({ id, paidAmount, notes }: { id: string; paidAmount: number; notes?: string }) =>
+   176→      apiFetch(`/api/invoices/${id}`, { method: 'PATCH', json: { paidAmount, notes } }),
+   177→    onSuccess: () => {
+   178→      qc.invalidateQueries({ queryKey: ['invoices'] })
+   179→      qc.invalidateQueries({ queryKey: ['dashboard'] })
+   180→      toast.success('Payment recorded successfully.')
+   181→      setPaymentInvoice(null)
+   182→    },
+   183→    onError: (e: Error) => toast.error(e.message),
+   184→  })
+   185→
+   186→  const stats = useMemo(() => {
+   187→    const totalRevenue = invoices.reduce((s, i) => s + (i.total ?? 0), 0)
+   188→    const totalCollected = invoices.reduce((s, i) => s + (i.paidAmount ?? 0), 0)
+   189→    const outstanding = invoices.reduce((s, i) => s + (i.balance ?? 0), 0)
+   190→    return { count: invoices.length, totalRevenue, totalCollected, outstanding }
+   191→  }, [invoices])
+   192→
+   193→  const totals = computeTotals(form)
+   194→
+   195→  const openCreate = () => {
+   196→    setEditing(null)
+   197→    setForm({ ...EMPTY_FORM, date: fmtDateInput(new Date()), items: [makeItem()] })
+   198→    setFormOpen(true)
+   199→  }
+   200→  const openEdit = (inv: Invoice) => {
+   201→    setEditing(inv)
+   202→    setForm({
+   203→      patientId: inv.patientId,
+   204→      doctorId: inv.doctorId || '',
+   205→      date: fmtDateInput(inv.date),
+   206→      discount: String(inv.discount ?? 0),
+   207→      tax: String(inv.tax ?? 0),
+   208→      paidAmount: String(inv.paidAmount ?? 0),
+   209→      notes: inv.notes || '',
+   210→      items: itemsToForm(inv.items ?? []),
+   211→    })
+   212→    setFormOpen(true)
+   213→  }
+   214→
+   215→  const updateItem = (id: string, field: keyof ItemForm, value: string) => {
+   216→    setForm((f) => ({ ...f, items: f.items.map((it) => (it.id === id ? { ...it, [field]: value } : it)) }))
+   217→  }
+   218→  const removeItem = (id: string) => {
+   219→    setForm((f) => ({ ...f, items: f.items.length > 1 ? f.items.filter((it) => it.id !== id) : f.items }))
+   220→  }
+   221→  const addItem = () => setForm((f) => ({ ...f, items: [...f.items, makeItem()] }))
+   222→
+   223→  const submit = () => {
+   224→    if (!form.patientId) { toast.error('Patient is required.'); return }
+   225→    const validItems = form.items.filter((it) => it.description.trim() !== '')
+   226→    if (validItems.length === 0) { toast.error('At least one line item with a description is required.'); return }
+   227→    if (Number(form.discount) < 0) { toast.error('Discount cannot be negative.'); return }
+   228→    if (Number(form.tax) < 0) { toast.error('Tax cannot be negative.'); return }
+   229→    if (Number(form.paidAmount) < 0) { toast.error('Paid amount cannot be negative.'); return }
+   230→    if (editing) updateMut.mutate(form)
+   231→    else createMut.mutate(form)
+   232→  }
+   233→
+   234→  const columns: Column<Invoice>[] = [
+   235→    {
+   236→      key: 'invoice',
+   237→      header: 'Invoice',
+   238→      cell: (inv) => (
+   239→        <button onClick={() => setDetailId(inv.id)} className="text-left">
+   240→          <p className="font-medium hover:text-primary">{inv.invoiceNo}</p>
+   241→          <p className="text-xs text-muted-foreground">{fmtDate(inv.date)}</p>
+   242→        </button>
+   243→      ),
+   244→    },
+   245→    {
+   246→      key: 'patient',
+   247→      header: 'Patient',
+   248→      cell: (inv) => (
+   249→        <div className="flex items-center gap-2">
+   250→          <ColorAvatar name={inv.patient?.fullName || '?'} color="#0ea5a4" size="sm" />
+   251→          <div className="min-w-0">
+   252→            <p className="truncate text-sm font-medium">{inv.patient?.fullName || '—'}</p>
+   253→            <p className="text-xs text-muted-foreground">{inv.patient?.patientNo}</p>
+   254→          </div>
+   255→        </div>
+   256→      ),
+   257→    },
+   258→    { key: 'doctor', header: 'Doctor', cell: (inv) => <span className="text-sm">{inv.doctor?.name || '—'}</span>, hideOnMobile: true },
+   259→    { key: 'total', header: 'Total', cell: (inv) => <span className="font-semibold tabular-nums">{fmtCurrency(inv.total ?? 0)}</span>, hideOnMobile: true },
+   260→    { key: 'paid', header: 'Paid', cell: (inv) => <span className="text-sm tabular-nums">{fmtCurrency(inv.paidAmount ?? 0)}</span>, hideOnMobile: true },
+   261→    {
+   262→      key: 'balance',
+   263→      header: 'Balance',
+   264→      cell: (inv) => (
+   265→        <span className={`text-sm font-medium tabular-nums ${(inv.balance ?? 0) > 0 ? 'text-rose-600' : 'text-emerald-600'}`}>
+   266→          {fmtCurrency(inv.balance ?? 0)}
+   267→        </span>
+   268→      ),
+   269→      hideOnMobile: true,
+   270→    },
+   271→    { key: 'status', header: 'Status', cell: (inv) => <StatusBadge status={inv.paymentStatus} /> },
+   272→    {
+   273→      key: 'actions',
+   274→      header: '',
+   275→      className: 'text-right',
+   276→      cell: (inv) => (
+   277→        <div className="flex justify-end gap-1 no-print">
+   278→          <Button variant="ghost" size="icon" className="size-8" title="Record Payment" onClick={(e) => { e.stopPropagation(); setPaymentInvoice(inv) }}>
+   279→            <Wallet className="size-4" />
+   280→          </Button>
+   281→          <Button variant="ghost" size="icon" className="size-8" title="Edit" onClick={(e) => { e.stopPropagation(); openEdit(inv) }}>
+   282→            <Pencil className="size-4" />
+   283→          </Button>
+   284→          <Button variant="ghost" size="icon" className="size-8 text-rose-600 hover:text-rose-700" title="Delete" onClick={(e) => { e.stopPropagation(); setDeleteId(inv.id) }}>
+   285→            <Trash2 className="size-4" />
+   286→          </Button>
+   287→        </div>
+   288→      ),
+   289→    },
+   290→  ]
+   291→
+   292→  return (
+   293→    <div className="space-y-5">
+   294→      <PageHeader
+   295→        title="Billing"
+   296→        description={`${stats.count} invoice${stats.count !== 1 ? 's' : ''} · ${fmtCurrency(stats.outstanding)} outstanding`}
+   297→        breadcrumb={[{ label: 'Home' }, { label: 'Billing' }]}
+   298→        actions={<Button onClick={openCreate}><Plus className="mr-1.5 size-4" /> Create Invoice</Button>}
+   299→      />
+   300→
+   301→      {/* Stat cards */}
+   302→      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+   303→        <StatCard title="Total Invoices" value={stats.count} icon={Receipt} tone="teal" hint="All time" />
+   304→        <StatCard title="Total Revenue" value={fmtCurrency(stats.totalRevenue)} icon={TrendingUp} tone="cyan" hint="Gross billed" />
+   305→        <StatCard title="Total Collected" value={fmtCurrency(stats.totalCollected)} icon={CircleDollarSign} tone="emerald" hint="Payments received" />
+   306→        <StatCard
+   307→          title="Outstanding"
+   308→          value={fmtCurrency(stats.outstanding)}
+   309→          icon={BadgeDollarSign}
+   310→          tone="rose"
+   311→          hint="Click to filter pending"
+   312→          onClick={() => setStatusFilter((s) => (s === 'Pending' ? '' : 'Pending'))}
+   313→        />
+   314→      </div>
+   315→
+   316→      <DataTable
+   317→        columns={columns}
+   318→        rows={invoices}
+   319→        loading={isLoading}
+   320→        rowKey={(inv) => inv.id}
+   321→        searchValue={search}
+   322→        onSearchChange={setSearch}
+   323→        searchPlaceholder="Search invoice no or patient…"
+   324→        emptyTitle="No invoices found"
+   325→        emptyDescription="Create your first invoice to start billing patients."
+   326→        onRowClick={(inv) => setDetailId(inv.id)}
+   327→        filters={
+   328→          <Select value={statusFilter || 'all'} onValueChange={(v) => setStatusFilter(v === 'all' ? '' : v)}>
+   329→            <SelectTrigger className="h-9 w-[160px]"><SelectValue placeholder="Payment Status" /></SelectTrigger>
+   330→            <SelectContent>
+   331→              <SelectItem value="all">All Status</SelectItem>
+   332→              {PAYMENT_STATUSES.map((s) => <SelectItem key={s} value={s}>{s}</SelectItem>)}
+   333→            </SelectContent>
+   334→          </Select>
+   335→        }
+   336→      />
+   337→
+   338→      {/* Create/Edit Invoice Dialog */}
+   339→      <Dialog open={formOpen} onOpenChange={setFormOpen}>
+   340→        <DialogContent className="max-h-[92vh] max-w-3xl overflow-y-auto">
+   341→          <DialogHeader>
+   342→            <DialogTitle className="flex items-center gap-2"><Receipt className="size-5" /> {editing ? 'Edit Invoice' : 'Create New Invoice'}</DialogTitle>
+   343→            <DialogDescription>{editing ? 'Update invoice details and line items below.' : 'Build an invoice with line items. Totals and payment status update live.'}</DialogDescription>
+   344→          </DialogHeader>
+   345→
+   346→          <div className="space-y-4 py-1">
+   347→            {/* Top: patient / doctor / date */}
+   348→            <div className="grid gap-3 sm:grid-cols-3">
+   349→              <div className="space-y-1.5">
+   350→                <Label>Patient *</Label>
+   351→                <Select value={form.patientId || 'none'} onValueChange={(v) => setForm((f) => ({ ...f, patientId: v === 'none' ? '' : v }))}>
+   352→                  <SelectTrigger><SelectValue placeholder="Select patient" /></SelectTrigger>
+   353→                  <SelectContent>
+   354→                    <SelectItem value="none">— Select —</SelectItem>
+   355→                    {patients.map((p) => <SelectItem key={p.id} value={p.id}>{p.fullName} ({p.patientNo})</SelectItem>)}
+   356→                  </SelectContent>
+   357→                </Select>
+   358→              </div>
+   359→              <div className="space-y-1.5">
+   360→                <Label>Doctor</Label>
+   361→                <Select value={form.doctorId || 'none'} onValueChange={(v) => setForm((f) => ({ ...f, doctorId: v === 'none' ? '' : v }))}>
+   362→                  <SelectTrigger><SelectValue placeholder="Optional" /></SelectTrigger>
+   363→                  <SelectContent>
+   364→                    <SelectItem value="none">— None —</SelectItem>
+   365→                    {doctors.map((d) => <SelectItem key={d.id} value={d.id}>{d.name}</SelectItem>)}
+   366→                  </SelectContent>
+   367→                </Select>
+   368→              </div>
+   369→              <div className="space-y-1.5">
+   370→                <Label>Date</Label>
+   371→                <Input type="date" value={form.date} onChange={(e) => setForm((f) => ({ ...f, date: e.target.value }))} />
+   372→              </div>
+   373→            </div>
+   374→
+   375→            {/* Items editor */}
+   376→            <div className="space-y-2">
+   377→              <div className="flex items-center justify-between">
+   378→                <Label className="text-sm font-semibold">Line Items</Label>
+   379→                <Button type="button" variant="outline" size="sm" onClick={addItem}><Plus className="mr-1.5 size-4" /> Add Item</Button>
+   380→              </div>
+   381→              <div className="space-y-2">
+   382→                {form.items.map((it, idx) => (
+   383→                  <div key={it.id} className="rounded-lg border p-3">
+   384→                    <div className="flex items-start gap-2">
+   385→                      <span className="mt-2 w-5 shrink-0 text-xs font-medium text-muted-foreground">#{idx + 1}</span>
+   386→                      <div className="grid flex-1 gap-2 sm:grid-cols-2">
+   387→                        <Input placeholder="Description *" value={it.description} onChange={(e) => updateItem(it.id, 'description', e.target.value)} />
+   388→                        <Select value={it.category} onValueChange={(v) => updateItem(it.id, 'category', v)}>
+   389→                          <SelectTrigger><SelectValue /></SelectTrigger>
+   390→                          <SelectContent>
+   391→                            {ITEM_CATEGORIES.map((c) => <SelectItem key={c} value={c}>{c}</SelectItem>)}
+   392→                          </SelectContent>
+   393→                        </Select>
+   394→                      </div>
+   395→                      <Button
+   396→                        type="button"
+   397→                        variant="ghost"
+   398→                        size="icon"
+   399→                        className="size-9 shrink-0 text-rose-600 hover:text-rose-700"
+   400→                        disabled={form.items.length === 1}
+   401→                        onClick={() => removeItem(it.id)}
+   402→                        title="Remove item"
+   403→                      >
+   404→                        <Trash2 className="size-4" />
+   405→                      </Button>
+   406→                    </div>
+   407→                    <div className="mt-2 grid gap-2 pl-7 sm:grid-cols-3">
+   408→                      <div className="space-y-1">
+   409→                        <Label className="text-xs text-muted-foreground">Qty</Label>
+   410→                        <Input type="number" min="0" value={it.quantity} onChange={(e) => updateItem(it.id, 'quantity', e.target.value)} />
+   411→                      </div>
+   412→                      <div className="space-y-1">
+   413→                        <Label className="text-xs text-muted-foreground">Unit Price</Label>
+   414→                        <Input type="number" min="0" value={it.unitPrice} onChange={(e) => updateItem(it.id, 'unitPrice', e.target.value)} />
+   415→                      </div>
+   416→                      <div className="space-y-1">
+   417→                        <Label className="text-xs text-muted-foreground">Amount</Label>
+   418→                        <div className="flex h-9 items-center rounded-md border bg-muted/40 px-3 text-sm font-medium tabular-nums">{fmtCurrency(lineTotal(it))}</div>
+   419→                      </div>
+   420→                    </div>
+   421→                  </div>
+   422→                ))}
+   423→              </div>
+   424→            </div>
+   425→
+   426→            {/* Discount / Tax / Paid / Notes + Live totals */}
+   427→            <div className="grid gap-4 sm:grid-cols-2">
+   428→              <div className="space-y-3">
+   429→                <div className="grid grid-cols-2 gap-2">
+   430→                  <div className="space-y-1.5">
+   431→                    <Label className="text-xs">Discount</Label>
+   432→                    <Input type="number" min="0" value={form.discount} onChange={(e) => setForm((f) => ({ ...f, discount: e.target.value }))} />
+   433→                  </div>
+   434→                  <div className="space-y-1.5">
+   435→                    <Label className="text-xs">Tax</Label>
+   436→                    <Input type="number" min="0" value={form.tax} onChange={(e) => setForm((f) => ({ ...f, tax: e.target.value }))} />
+   437→                  </div>
+   438→                </div>
+   439→                <div className="space-y-1.5">
+   440→                  <Label className="text-xs">Paid Amount</Label>
+   441→                  <Input type="number" min="0" value={form.paidAmount} onChange={(e) => setForm((f) => ({ ...f, paidAmount: e.target.value }))} />
+   442→                </div>
+   443→                <div className="space-y-1.5">
+   444→                  <Label className="text-xs">Notes</Label>
+   445→                  <Textarea rows={2} value={form.notes} onChange={(e) => setForm((f) => ({ ...f, notes: e.target.value }))} placeholder="Payment terms, receipt reference, etc." />
+   446→                </div>
+   447→              </div>
+   448→
+   449→              <div className="rounded-lg border bg-muted/30 p-4">
+   450→                <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Summary</p>
+   451→                <div className="space-y-1.5 text-sm">
+   452→                  <div className="flex justify-between"><span className="text-muted-foreground">Subtotal</span><span className="font-medium tabular-nums">{fmtCurrency(totals.subtotal)}</span></div>
+   453→                  <div className="flex justify-between"><span className="text-muted-foreground">Discount</span><span className="font-medium tabular-nums">− {fmtCurrency(totals.discount)}</span></div>
+   454→                  <div className="flex justify-between"><span className="text-muted-foreground">Tax</span><span className="font-medium tabular-nums">+ {fmtCurrency(totals.tax)}</span></div>
+   455→                  <div className="flex justify-between border-t pt-2 text-base font-bold"><span>Total</span><span className="tabular-nums">{fmtCurrency(totals.total)}</span></div>
+   456→                  <div className="flex justify-between"><span className="text-muted-foreground">Paid</span><span className="font-medium tabular-nums">{fmtCurrency(totals.paid)}</span></div>
+   457→                  <div className="flex justify-between"><span className="text-muted-foreground">Balance</span><span className={`font-medium tabular-nums ${totals.balance > 0 ? 'text-rose-600' : 'text-emerald-600'}`}>{fmtCurrency(totals.balance)}</span></div>
+   458→                  <div className="flex items-center justify-between border-t pt-2"><span className="text-muted-foreground">Status</span><StatusBadge status={totals.paymentStatus} /></div>
+   459→                </div>
+   460→              </div>
+   461→            </div>
+   462→          </div>
+   463→
+   464→          <DialogFooter className="no-print">
+   465→            <Button variant="outline" onClick={() => setFormOpen(false)}>Cancel</Button>
+   466→            <Button onClick={submit} disabled={createMut.isPending || updateMut.isPending}>
+   467→              {editing ? 'Save Changes' : 'Create Invoice'}
+   468→            </Button>
+   469→          </DialogFooter>
+   470→        </DialogContent>
+   471→      </Dialog>
+   472→
+   473→      {/* Record Payment Dialog — remounts per invoice via key for fresh state */}
+   474→      <RecordPaymentDialog
+   475→        key={paymentInvoice?.id ?? 'closed'}
+   476→        invoice={paymentInvoice}
+   477→        loading={payMut.isPending}
+   478→        onClose={() => setPaymentInvoice(null)}
+   479→        onConfirm={(amount, mode, notes) => {
+   480→          if (!paymentInvoice) return
+   481→          const currentPaid = paymentInvoice.paidAmount ?? 0
+   482→          const newPaid = mode === 'add' ? currentPaid + amount : amount
+   483→          payMut.mutate({ id: paymentInvoice.id, paidAmount: newPaid, notes })
+   484→        }}
+   485→      />
+   486→
+   487→      {/* Invoice Detail + Printable */}
+   488→      <InvoiceDetailDialog
+   489→        id={detailId}
+   490→        onClose={() => setDetailId(null)}
+   491→        onEdit={(inv) => { setDetailId(null); openEdit(inv) }}
+   492→      />
+   493→
+   494→      {/* Delete confirm */}
+   495→      <ConfirmDialog
+   496→        open={!!deleteId}
+   497→        onOpenChange={(v) => !v && setDeleteId(null)}
+   498→        title="Delete Invoice"
+   499→        description="This will permanently remove the invoice and all its line items. This action cannot be undone."
+   500→        confirmLabel="Delete"
+   501→        onConfirm={() => deleteId && deleteMut.mutate(deleteId)}
+   502→      />
+   503→    </div>
+   504→  )
+   505→}
+   506→
+   507→/* ----------------------------- Record Payment ---------------------------- */
+   508→
+   509→function RecordPaymentDialog({
+   510→  invoice,
+   511→  loading,
+   512→  onClose,
+   513→  onConfirm,
+   514→}: {
+   515→  invoice: Invoice | null
+   516→  loading: boolean
+   517→  onClose: () => void
+   518→  onConfirm: (amount: number, mode: 'add' | 'set', notes: string) => void
+   519→}) {
+   520→  // Parent passes key={invoice?.id ?? 'closed'} so the component remounts
+   521→  // with fresh state whenever a new invoice is opened.
+   522→  const [amount, setAmount] = useState(String(invoice?.balance ?? 0))
+   523→  const [mode, setMode] = useState<'add' | 'set'>('add')
+   524→  const [notes, setNotes] = useState('')
+   525→
+   526→  const submit = () => {
+   527→    const n = Number(amount)
+   528→    if (!n || n <= 0 || isNaN(n)) { toast.error('Enter a valid amount greater than zero.'); return }
+   529→    onConfirm(n, mode, notes)
+   530→  }
+   531→
+   532→  const projected = invoice
+   533→    ? mode === 'add'
+   534→      ? (invoice.paidAmount ?? 0) + (Number(amount) || 0)
+   535→      : (Number(amount) || 0)
+   536→    : 0
+   537→
+   538→  return (
+   539→    <Dialog open={!!invoice} onOpenChange={(v) => !v && onClose()}>
+   540→      <DialogContent className="max-w-md">
+   541→        <DialogHeader>
+   542→          <DialogTitle className="flex items-center gap-2"><Wallet className="size-5" /> Record Payment</DialogTitle>
+   543→          <DialogDescription>
+   544→            Invoice {invoice?.invoiceNo} · Balance due {fmtCurrency(invoice?.balance ?? 0)}
+   545→          </DialogDescription>
+   546→        </DialogHeader>
+   547→        <div className="space-y-3 py-1">
+   548→          <div className="space-y-1.5">
+   549→            <Label>Mode</Label>
+   550→            <Select value={mode} onValueChange={(v) => setMode(v as 'add' | 'set')}>
+   551→              <SelectTrigger><SelectValue /></SelectTrigger>
+   552→              <SelectContent>
+   553→                <SelectItem value="add">Add to existing paid ({fmtCurrency(invoice?.paidAmount ?? 0)})</SelectItem>
+   554→                <SelectItem value="set">Set absolute total paid</SelectItem>
+   555→              </SelectContent>
+   556→            </Select>
+   557→          </div>
+   558→          <div className="space-y-1.5">
+   559→            <Label>Amount *</Label>
+   560→            <Input type="number" min="0" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="0" />
+   561→          </div>
+   562→          <div className="space-y-1.5">
+   563→            <Label>Notes (optional)</Label>
+   564→            <Input value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Cash / Card / Receipt no…" />
+   565→          </div>
+   566→          <div className="rounded-md border bg-muted/40 p-3 text-sm">
+   567→            <div className="flex justify-between"><span className="text-muted-foreground">Projected paid</span><span className="font-medium tabular-nums">{fmtCurrency(projected)}</span></div>
+   568→            <div className="flex justify-between"><span className="text-muted-foreground">Remaining balance</span><span className="font-medium tabular-nums">{fmtCurrency(Math.max(0, (invoice?.total ?? 0) - projected))}</span></div>
+   569→          </div>
+   570→        </div>
+   571→        <DialogFooter>
+   572→          <Button variant="outline" onClick={onClose}>Cancel</Button>
+   573→          <Button onClick={submit} disabled={loading}><Wallet className="mr-1.5 size-4" /> Record Payment</Button>
+   574→        </DialogFooter>
+   575→      </DialogContent>
+   576→    </Dialog>
+   577→  )
+   578→}
+   579→
+   580→/* --------------------------- Invoice Detail (Print) ----------------------- */
+   581→
+   582→function InvoiceDetailDialog({
+   583→  id,
+   584→  onClose,
+   585→  onEdit,
+   586→}: {
+   587→  id: string | null
+   588→  onClose: () => void
+   589→  onEdit: (inv: Invoice) => void
+   590→}) {
+   591→  const { data: inv, isLoading } = useQuery({
+   592→    queryKey: ['invoice', id],
+   593→    queryFn: () => apiFetch<Invoice>(`/api/invoices/${id}`),
+   594→    enabled: !!id,
+   595→  })
+   596→
+   597→  return (
+   598→    <Dialog open={!!id} onOpenChange={(v) => !v && onClose()}>
+   599→      <DialogContent className="max-h-[92vh] max-w-3xl overflow-y-auto">
+   600→        <DialogHeader className="no-print">
+   601→          <DialogTitle className="flex items-center gap-2"><Receipt className="size-5" /> Invoice Detail</DialogTitle>
+   602→          <DialogDescription>Review the invoice below. Click Print to generate a printable copy.</DialogDescription>
+   603→        </DialogHeader>
+   604→
+   605→        {isLoading || !inv ? (
+   606→          <div className="space-y-3 py-6">
+   607→            <Skeleton className="h-10 w-1/3" />
+   608→            <Skeleton className="h-40 w-full" />
+   609→            <Skeleton className="h-24 w-full" />
+   610→          </div>
+   611→        ) : (
+   612→          <div className="print-container">
+   613→            <PrintableInvoice inv={inv} />
+   614→            <div className="mt-4 flex flex-wrap justify-end gap-2 no-print">
+   615→              <Button variant="outline" onClick={() => onEdit(inv)}><Pencil className="mr-1.5 size-4" /> Edit</Button>
+   616→              <Button onClick={() => window.print()}><Printer className="mr-1.5 size-4" /> Print Invoice</Button>
+   617→            </div>
+   618→          </div>
+   619→        )}
+   620→      </DialogContent>
+   621→    </Dialog>
+   622→  )
+   623→}
+   624→
+   625→function PrintableInvoice({ inv }: { inv: Invoice }) {
+   626→  const items = inv.items ?? []
+   627→  const subtotal = inv.subtotal ?? items.reduce((s, it) => s + it.quantity * it.unitPrice, 0)
+   628→  const total = inv.total ?? Math.max(0, subtotal - inv.discount + inv.tax)
+   629→  const balance = inv.balance ?? Math.max(0, total - inv.paidAmount)
+   630→
+   631→  return (
+   632→    <div className="bg-white p-2 text-black">
+   633→      {/* Print-only style: hide everything except this printable area */}
+   634→      <style>{`@media print {
+   635→        body * { visibility: hidden !important; }
+   636→        .print-container, .print-container * { visibility: visible !important; }
+   637→        .print-container { position: absolute !important; left: 0 !important; top: 0 !important; width: 100% !important; max-width: none !important; max-height: none !important; margin: 0 !important; padding: 0 !important; overflow: visible !important; transform: none !important; }
+   638→        .no-print { display: none !important; }
+   639→        @page { margin: 16mm; }
+   640→      }`}</style>
+   641→
+   642→      {/* Hospital header */}
+   643→      <div className="flex items-start justify-between border-b-2 border-teal-600 pb-4">
+   644→        <div>
+   645→          <h1 className="text-2xl font-bold text-teal-700">CarePlus Medical Center</h1>
+   646→          <p className="text-sm text-gray-600">123 Healthcare Avenue, Islamabad, Pakistan</p>
+   647→          <p className="text-sm text-gray-600">Phone: +92 51 2345678 · Email: info@careplus.pk</p>
+   648→        </div>
+   649→        <div className="text-right">
+   650→          <h2 className="text-xl font-bold uppercase tracking-wide text-teal-700">Invoice</h2>
+   651→          <p className="font-mono text-sm font-semibold">{inv.invoiceNo}</p>
+   652→          <p className="text-sm text-gray-600">Date: {fmtDate(inv.date)}</p>
+   653→        </div>
+   654→      </div>
+   655→
+   656→      {/* Bill to / doctor */}
+   657→      <div className="grid grid-cols-2 gap-4 py-4 text-sm">
+   658→        <div>
+   659→          <p className="mb-1 text-xs font-semibold uppercase text-gray-500">Billed To</p>
+   660→          <p className="font-semibold">{inv.patient?.fullName || '—'}</p>
+   661→          <p className="text-gray-700">{inv.patient?.patientNo}</p>
+   662→          {inv.patient?.phone ? <p className="text-gray-700">{inv.patient.phone}</p> : null}
+   663→          {inv.patient?.address ? <p className="text-gray-600">{inv.patient.address}</p> : null}
+   664→        </div>
+   665→        <div className="text-right">
+   666→          <p className="mb-1 text-xs font-semibold uppercase text-gray-500">Attending Doctor</p>
+   667→          <p className="font-semibold">{inv.doctor?.name || '—'}</p>
+   668→          {inv.doctor?.specialization ? <p className="text-gray-600">{inv.doctor.specialization}</p> : null}
+   669→        </div>
+   670→      </div>
+   671→
+   672→      {/* Items table */}
+   673→      <div className="overflow-hidden rounded border">
+   674→        <Table>
+   675→          <TableHeader>
+   676→            <TableRow className="border-b bg-teal-50">
+   677→              <TableHead className="w-10">#</TableHead>
+   678→              <TableHead>Description</TableHead>
+   679→              <TableHead className="w-32">Category</TableHead>
+   680→              <TableHead className="w-16 text-right">Qty</TableHead>
+   681→              <TableHead className="w-28 text-right">Unit Price</TableHead>
+   682→              <TableHead className="w-28 text-right">Amount</TableHead>
+   683→            </TableRow>
+   684→          </TableHeader>
+   685→          <TableBody>
+   686→            {items.length === 0 ? (
+   687→              <TableRow><TableCell colSpan={6} className="py-4 text-center text-gray-500">No items</TableCell></TableRow>
+   688→            ) : items.map((it, i) => (
+   689→              <TableRow key={it.id} className="border-b last:border-0">
+   690→                <TableCell>{i + 1}</TableCell>
+   691→                <TableCell className="font-medium">{it.description}</TableCell>
+   692→                <TableCell className="text-gray-600">{it.category}</TableCell>
+   693→                <TableCell className="text-right tabular-nums">{it.quantity}</TableCell>
+   694→                <TableCell className="text-right tabular-nums">{fmtCurrency(it.unitPrice)}</TableCell>
+   695→                <TableCell className="text-right font-medium tabular-nums">{fmtCurrency(it.quantity * it.unitPrice)}</TableCell>
+   696→              </TableRow>
+   697→            ))}
+   698→          </TableBody>
+   699→        </Table>
+   700→      </div>
+   701→
+   702→      {/* Totals */}
+   703→      <div className="mt-4 flex justify-end">
+   704→        <div className="w-full max-w-xs space-y-1.5 text-sm">
+   705→          <div className="flex justify-between"><span className="text-gray-600">Subtotal</span><span className="tabular-nums">{fmtCurrency(subtotal)}</span></div>
+   706→          <div className="flex justify-between"><span className="text-gray-600">Discount</span><span className="tabular-nums">− {fmtCurrency(inv.discount)}</span></div>
+   707→          <div className="flex justify-between"><span className="text-gray-600">Tax</span><span className="tabular-nums">+ {fmtCurrency(inv.tax)}</span></div>
+   708→          <div className="flex justify-between border-t pt-1.5 text-base font-bold"><span>Total</span><span className="tabular-nums">{fmtCurrency(total)}</span></div>
+   709→          <div className="flex justify-between"><span className="text-gray-600">Paid</span><span className="tabular-nums">{fmtCurrency(inv.paidAmount)}</span></div>
+   710→          <div className="flex justify-between"><span className="text-gray-600">Balance Due</span><span className="font-bold tabular-nums">{fmtCurrency(balance)}</span></div>
+   711→          <div className="flex items-center justify-between border-t pt-1.5"><span className="text-gray-600">Payment Status</span><span className="font-semibold uppercase">{inv.paymentStatus}</span></div>
+   712→        </div>
+   713→      </div>
+   714→
+   715→      {/* Notes */}
+   716→      {inv.notes ? (
+   717→        <div className="mt-4 border-t pt-3 text-sm">
+   718→          <p className="text-xs font-semibold uppercase text-gray-500">Notes</p>
+   719→          <p className="whitespace-pre-wrap text-gray-700">{inv.notes}</p>
+   720→        </div>
+   721→      ) : null}
+   722→
+   723→      {/* Footer */}
+   724→      <div className="mt-8 flex items-end justify-between border-t pt-6 text-sm">
+   725→        <div>
+   726→          <p className="font-medium text-gray-700">Thank you for choosing CarePlus Medical Center.</p>
+   727→          <p className="mt-0.5 text-xs text-gray-500">This is a computer-generated invoice and does not require a physical signature.</p>
+   728→        </div>
+   729→        <div className="text-right">
+   730→          <div className="mb-1 w-40 border-t border-gray-400" />
+   731→          <p className="text-xs text-gray-600">Authorized Signature</p>
+   732→        </div>
+   733→      </div>
+   734→    </div>
+   735→  )
+   736→}
+   737→

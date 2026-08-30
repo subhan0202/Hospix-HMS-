@@ -1,0 +1,295 @@
+// CarePlus Medical Center — Hospital Management System
+// Prisma schema (SQLite)
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+// ───────────────────────── Auth & Users ─────────────────────────
+model User {
+  id           String   @id @default(cuid())
+  email        String   @unique
+  name         String
+  passwordHash String
+  role         String   @default("ADMIN") // ADMIN | DOCTOR | RECEPTIONIST | NURSE | PHARMACIST | LAB_TECHNICIAN | ACCOUNTANT
+  avatarColor  String   @default("#0ea5a4")
+  active       Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  staff   Staff?
+  doctor  Doctor?
+}
+
+// ───────────────────────── Departments ─────────────────────────
+model Department {
+  id          String   @id @default(cuid())
+  name        String   @unique
+  description String   @default("")
+  headDoctorId String?  @unique
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  headDoctor Doctor?      @relation("DeptHead", fields: [headDoctorId], references: [id])
+  doctors    Doctor[]
+  patients   Patient[]
+  appointments Appointment[]
+  admissions Admission[]
+  staff      Staff[]
+}
+
+// ───────────────────────── Doctors ─────────────────────────
+model Doctor {
+  id              String   @id @default(cuid())
+  doctorNo        String   @unique
+  name            String
+  profileColor    String   @default("#0ea5a4")
+  specialization  String   @default("General Medicine")
+  departmentId    String?
+  qualification   String   @default("MBBS")
+  experienceYears Int      @default(0)
+  phone           String   @default("")
+  email           String   @default("")
+  address         String   @default("")
+  consultationFee Float    @default(0)
+  availableDays   String   @default("Mon,Tue,Wed,Thu,Fri") // CSV
+  availableTime   String   @default("09:00-17:00")
+  status          String   @default("Active") // Active | On Leave | Inactive
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  userId       String?     @unique
+  user         User?       @relation(fields: [userId], references: [id])
+  department   Department? @relation(fields: [departmentId], references: [id])
+  headOf       Department? @relation("DeptHead")
+  appointments Appointment[]
+  admissions   Admission[]
+  labTests     LabTest[]
+  invoices     Invoice[]
+}
+
+// ───────────────────────── Patients ─────────────────────────
+model Patient {
+  id             String   @id @default(cuid())
+  patientNo      String   @unique
+  fullName       String
+  guardianName   String   @default("")
+  dob            DateTime?
+  gender         String   @default("Male") // Male | Female | Other
+  bloodGroup     String   @default("Unknown")
+  phone          String   @default("")
+  email          String   @default("")
+  address        String   @default("")
+  emergencyContact String @default("")
+  medicalHistory String   @default("")
+  allergies      String   @default("")
+  cnic           String   @default("")
+  status         String   @default("Active") // Active | Inactive | Admitted | Discharged
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  departmentId String?
+  department   Department? @relation(fields: [departmentId], references: [id])
+
+  appointments Appointment[]
+  admissions   Admission[]
+  labTests     LabTest[]
+  invoices     Invoice[]
+}
+
+// ───────────────────────── Appointments ─────────────────────────
+model Appointment {
+  id           String   @id @default(cuid())
+  appointmentNo String  @unique
+  patientId    String
+  doctorId     String
+  departmentId String?
+  date         DateTime
+  time         String   // HH:mm
+  reason       String   @default("")
+  notes        String   @default("")
+  status       String   @default("Pending") // Pending | Confirmed | Completed | Cancelled
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  patient    Patient     @relation(fields: [patientId], references: [id])
+  doctor     Doctor      @relation(fields: [doctorId], references: [id])
+  department Department? @relation(fields: [departmentId], references: [id])
+}
+
+// ───────────────────────── Rooms & Beds ─────────────────────────
+model Room {
+  id        String   @id @default(cuid())
+  roomNo    String   @unique
+  roomType  String   @default("General Ward") // General Ward | Private Room | Semi Private | ICU | Emergency
+  floor     String   @default("Ground")
+  dailyCharge Float  @default(0)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  beds Bed[]
+}
+
+model Bed {
+  id        String   @id @default(cuid())
+  bedNo     String   @unique
+  roomId    String
+  status    String   @default("Available") // Available | Occupied | Reserved | Maintenance
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  room       Room       @relation(fields: [roomId], references: [id])
+  admissions Admission[]
+}
+
+// ───────────────────────── Admissions ─────────────────────────
+model Admission {
+  id            String   @id @default(cuid())
+  admissionNo   String   @unique
+  patientId     String
+  doctorId      String
+  departmentId  String?
+  bedId         String
+  admissionDate DateTime @default(now())
+  expectedDischarge DateTime?
+  actualDischarge   DateTime?
+  diagnosis     String   @default("")
+  notes         String   @default("")
+  status        String   @default("Admitted") // Admitted | Discharged | Transferred
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  patient    Patient     @relation(fields: [patientId], references: [id])
+  doctor     Doctor      @relation(fields: [doctorId], references: [id])
+  department Department? @relation(fields: [departmentId], references: [id])
+  bed        Bed         @relation(fields: [bedId], references: [id])
+}
+
+// ───────────────────────── Pharmacy ─────────────────────────
+model Supplier {
+  id        String   @id @default(cuid())
+  name      String
+  phone     String   @default("")
+  email     String   @default("")
+  address   String   @default("")
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  medicines Medicine[]
+}
+
+model Medicine {
+  id           String   @id @default(cuid())
+  medicineNo   String   @unique
+  name         String
+  genericName  String   @default("")
+  category     String   @default("General")
+  manufacturer String   @default("")
+  batchNo      String   @default("")
+  expiryDate   DateTime?
+  purchasePrice Float   @default(0)
+  salePrice    Float    @default(0)
+  quantity     Int      @default(0)
+  minStock     Int      @default(10)
+  supplierId   String?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  supplier Supplier? @relation(fields: [supplierId], references: [id])
+}
+
+// ───────────────────────── Laboratory ─────────────────────────
+model LabTest {
+  id            String   @id @default(cuid())
+  testNo        String   @unique
+  testName      String
+  patientId     String
+  doctorId      String?
+  date          DateTime @default(now())
+  status        String   @default("Pending") // Pending | In Progress | Completed
+  result        String   @default("")
+  referenceRange String  @default("")
+  notes         String   @default("")
+  cost          Float    @default(0)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  patient Patient @relation(fields: [patientId], references: [id])
+  doctor  Doctor? @relation(fields: [doctorId], references: [id])
+}
+
+// ───────────────────────── Billing ─────────────────────────
+model Invoice {
+  id            String   @id @default(cuid())
+  invoiceNo     String   @unique
+  patientId     String
+  doctorId      String?
+  date          DateTime @default(now())
+  discount      Float    @default(0)
+  tax           Float    @default(0)
+  paidAmount    Float    @default(0)
+  paymentStatus String   @default("Pending") // Paid | Partially Paid | Pending
+  notes         String   @default("")
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  patient Patient       @relation(fields: [patientId], references: [id])
+  doctor  Doctor?       @relation(fields: [doctorId], references: [id]) // assigned doctor if consultation
+  items   InvoiceItem[]
+}
+
+model InvoiceItem {
+  id          String @id @default(cuid())
+  invoiceId   String
+  description String
+  category    String @default("Consultation") // Consultation | Laboratory | Medicines | Room Charges | Bed Charges | Other
+  quantity    Int    @default(1)
+  unitPrice   Float  @default(0)
+
+  invoice Invoice @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+}
+
+// ───────────────────────── Staff ─────────────────────────
+model Staff {
+  id          String   @id @default(cuid())
+  staffNo     String   @unique
+  name        String
+  departmentId String?
+  role        String   @default("Nurse") // Nurse | Receptionist | Pharmacist | Lab Technician | Accountant | Admin | Security | Other
+  phone       String   @default("")
+  email       String   @default("")
+  address     String   @default("")
+  joiningDate DateTime @default(now())
+  salary      Float    @default(0)
+  status      String   @default("Active") // Active | On Leave | Inactive
+  avatarColor String   @default("#0ea5a4")
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  userId      String?  @unique
+  user        User?    @relation(fields: [userId], references: [id])
+  department  Department? @relation(fields: [departmentId], references: [id])
+}
+
+// ───────────────────────── Notifications ─────────────────────────
+model Notification {
+  id        String   @id @default(cuid())
+  title     String
+  message   String
+  type      String   @default("info") // info | warning | danger | success
+  module    String   @default("general")
+  read      Boolean  @default(false)
+  createdAt DateTime @default(now())
+}
+
+// ───────────────────────── Settings ─────────────────────────
+model Setting {
+  id    String @id @default(cuid())
+  key   String @unique
+  value String
+}

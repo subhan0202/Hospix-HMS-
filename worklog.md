@@ -281,3 +281,30 @@ Work Log:
 Stage Summary:
 - HMS is fully functional and browser-verified end-to-end. All 13 modules render and core interactions work (login, nav, CRUD forms with validation, detail views, charts, responsive sidebar, notifications).
 - Final state: production-ready demo. Demo login admin@careplus.pk / password123.
+
+---
+Task ID: 5
+Agent: main
+Task: Generate Hospital Management System User Guide (.docx)
+
+Work Log:
+- Loaded docx skill; reviewed create route, design-system (Mint Medical palette + R1 cover recipe), TOC reference, docx-js-core.
+- Captured 17 real screenshots from the running app via Agent Browser (login, dashboard, patients list, patient profile, add-patient form, appointments, appointment form, beds map, pharmacy, laboratory, billing, staff, reports, settings, doctors, departments, notifications).
+- Wrote docs/generate-guide.js (single docx-js generation script) implementing:
+  * Mint Medical palette (primary navy #0E2030, accent teal #0E7C86).
+  * R1 Pure-Paragraph cover (dark navy background, accent-bordered meta lines, auto-generated date).
+  * 3-section architecture: Cover (margin 0, no page#) → TOC (Roman i,ii,iii) → Body (Arabic 1,2,3…).
+  * Auto Table of Contents (headingStyleRange 1-3) + refresh-hint + PageBreak.
+  * Header (right-aligned italic title with accent bottom border) + Footer (centered "Page N").
+  * Component builders: h1/h2/h3 (HeadingLevel for TOC indexing), body, bullets, numbered lists (19 separate numbering refs), captions, callout boxes (TIP/NOTE/WARNING with colored left border), code blocks (Consolas on light surface), makeTable (teal header row, alternating zebra rows), image() (preserves aspect ratio via image-size).
+  * 28 chapters covering every implemented feature: Introduction, System Requirements, Installation, Login, Dashboard, Navigation, Patients, Doctors, Departments, Appointments, Admissions, Beds & Rooms, Pharmacy, Laboratory, Billing, Staff, Reports, Notifications, User Roles & Permissions, Settings, Search/Filter/Pagination, Printing, Common Workflows (7 step-by-step), Troubleshooting (5 tables), FAQ (12 Q&A), Best Practices, Security & Privacy, Appendix (status/ID/glossary/commands/date).
+- Ran generation: 3.6 MB docx with 17 embedded PNG screenshots.
+- Ran mandatory post-processing: add_toc_placeholders.py --auto → 146 TOC entries injected, updateFields=true set, exit 0.
+- Ran postcheck.py: 0 errors, 5/9 passed (warnings are benign: intentional line-spacing variation, Consolas is standard on Windows, H1→H3 skips are deliberate for chapter→sub-section structure, 1 empty PageBreak para is the mandatory post-TOC separator).
+- Verified rendering via LibreOffice → PDF: 53 pages A4, cover renders correctly, TOC fully populated with page numbers, tables render with zebra striping, screenshots embedded with captions.
+- Cleaned up intermediate PDF/preview files.
+
+Stage Summary:
+- Final deliverable: /home/z/my-project/docs/Hospital_Management_System_User_Guide.docx (3.6 MB, 53 pages, 17 screenshots, 146-entry TOC).
+- Accurate to the actual application — every documented feature, field, status, role, and workflow was verified against the source code.
+- Ready for university/client submission and end-user training.

@@ -71,9 +71,34 @@ export async function DELETE(_req: Request, { params }: { params: Promise<{ id: 
   const { id } = await params
   try {
     const adm = await db.admission.findUnique({ where: { id } })
-    if (adm && adm.status === 'Admitted') {
+    if (!adm) return NextResponse.json({ error: 'Admission not found.' }, { status: 404 })
+
+    const hasOtherActiveAdmissionForPatient = await db.admission.count({
+      where: {
+        patientId: adm.patientId,
+        id: { not: id },
+        status: { in: ['Admitted', 'Transferred'] },
+      },
+    })
+
+    const hasOtherActiveAdmissionForBed = await db.admission.count({
+      where: {
+        bedId: adm.bedId,
+        id: { not: id },
+        status: { in: ['Admitted', 'Transferred'] },
+      },
+    })
+
+    const patient = await db.patient.findUnique({ where: { id: adm.patientId } })
+
+    if (adm.bedId && (adm.status === 'Admitted' || adm.status === 'Transferred') && !hasOtherActiveAdmissionForBed) {
       await db.bed.update({ where: { id: adm.bedId }, data: { status: 'Available' } })
     }
+
+    if (patient && patient.status === 'Admitted' && hasOtherActiveAdmissionForPatient === 0) {
+      await db.patient.update({ where: { id: adm.patientId }, data: { status: 'Active' } })
+    }
+
     await db.admission.delete({ where: { id } })
     return NextResponse.json({ success: true })
   } catch (e) {

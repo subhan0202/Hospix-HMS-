@@ -172,8 +172,8 @@ export function BillingView() {
     onError: (e: Error) => toast.error(e.message),
   })
   const payMut = useMutation({
-    mutationFn: ({ id, paidAmount, notes }: { id: string; paidAmount: number; notes?: string }) =>
-      apiFetch(`/api/invoices/${id}`, { method: 'PATCH', json: { paidAmount, notes } }),
+    mutationFn: ({ id, paidAmount, mode, notes }: { id: string; paidAmount: number; mode?: 'add' | 'set'; notes?: string }) =>
+      apiFetch(`/api/invoices/${id}`, { method: 'PATCH', json: { paidAmount, mode, notes } }),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['invoices'] })
       qc.invalidateQueries({ queryKey: ['dashboard'] })
@@ -478,9 +478,7 @@ export function BillingView() {
         onClose={() => setPaymentInvoice(null)}
         onConfirm={(amount, mode, notes) => {
           if (!paymentInvoice) return
-          const currentPaid = paymentInvoice.paidAmount ?? 0
-          const newPaid = mode === 'add' ? currentPaid + amount : amount
-          payMut.mutate({ id: paymentInvoice.id, paidAmount: newPaid, notes })
+          payMut.mutate({ id: paymentInvoice.id, paidAmount: amount, mode, notes })
         }}
       />
 

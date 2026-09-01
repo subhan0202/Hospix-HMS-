@@ -29,9 +29,14 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
     if (body.paidAmount !== undefined && body.items === undefined) {
       const current = await db.invoice.findUnique({ where: { id }, include: { items: true } })
       if (!current) return NextResponse.json({ error: 'Invoice not found.' }, { status: 404 })
+
       const subtotal = current.items.reduce((s, it) => s + it.quantity * it.unitPrice, 0)
       const total = Math.max(0, subtotal - current.discount + current.tax)
-      const paid = Number(body.paidAmount)
+      const incomingPayment = Math.max(0, Number(body.paidAmount) || 0)
+      const mode = body.mode === 'set' ? 'set' : 'add'
+      const existingPaid = Math.max(0, Number(current.paidAmount) || 0)
+      const nextPaid = mode === 'set' ? incomingPayment : existingPaid + incomingPayment
+      const paid = Math.min(nextPaid, total)
       const paymentStatus = paid <= 0 ? 'Pending' : paid < total ? 'Partially Paid' : 'Paid'
       const inv = await db.invoice.update({ where: { id }, data: { paidAmount: paid, paymentStatus, notes: body.notes ?? current.notes }, include: { patient: { select: { id: true, patientNo: true, fullName: true, phone: true } }, doctor: { select: { id: true, name: true } }, items: true } })
       const sub = inv.items.reduce((s, it) => s + it.quantity * it.unitPrice, 0)

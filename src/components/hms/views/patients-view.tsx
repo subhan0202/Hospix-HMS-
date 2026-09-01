@@ -36,9 +36,18 @@ export function PatientsView() {
   const [deleteId, setDeleteId] = useState<string | null>(null)
   const [filters, setFilters] = useState({ status: '', gender: '', departmentId: '' })
 
+  const patientsQuery = (() => {
+    const params = new URLSearchParams()
+    if (filters.status) params.set('status', filters.status)
+    if (filters.gender) params.set('gender', filters.gender)
+    if (filters.departmentId) params.set('departmentId', filters.departmentId)
+    const queryString = params.toString()
+    return queryString ? `/api/patients?${queryString}` : '/api/patients'
+  })()
+
   const { data: patients = [], isLoading } = useQuery({
     queryKey: ['patients', filters],
-    queryFn: () => apiFetch<Patient[]>(`/api/patients${filters.status ? `?status=${filters.status}` : ''}${filters.gender ? `${filters.status ? '&' : '?'}gender=${filters.gender}` : ''}${filters.departmentId ? `&departmentId=${filters.departmentId}` : ''}`),
+    queryFn: () => apiFetch<Patient[]>(patientsQuery),
   })
   const { data: departments = [] } = useQuery({
     queryKey: ['departments-list'],

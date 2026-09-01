@@ -335,9 +335,11 @@ function PatientDetail({ id, onBack }: { id: string; onBack: () => void }) {
             {p.invoices.length === 0 ? <EmptyMini text="No invoices yet" /> : (
               <div className="space-y-2">
                 {p.invoices.map((i: never) => {
-                  const inv = i as { id: string; invoiceNo: string; date: string; paymentStatus: string; items: { quantity: number; unitPrice: number }[]; discount: number; paidAmount: number }
+                  const inv = i as { id: string; invoiceNo: string; date: string; paymentStatus: string; items: { quantity: number; unitPrice: number }[]; discount?: number | null; tax?: number | null; paidAmount: number }
                   const subtotal = inv.items.reduce((s, it) => s + it.quantity * it.unitPrice, 0)
-                  const total = Math.max(0, subtotal - inv.discount)
+                  const discount = Math.max(0, Number(inv.discount) || 0)
+                  const tax = Math.max(0, Number(inv.tax ?? 0) || 0)
+                  const total = Math.max(0, subtotal - discount + tax)
                   return (
                     <div key={inv.id} className="flex items-center justify-between rounded-lg border p-3">
                       <div><p className="text-sm font-medium">{inv.invoiceNo}</p><p className="text-xs text-muted-foreground">{fmtDate(inv.date)}</p></div>

@@ -41,12 +41,21 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
       await db.patient.update({ where: { id: current.patientId }, data: { status: 'Discharged' } })
     }
     // Handle transfer (move to a new bed)
-    if (body.status === 'Transferred' && body.newBedId) {
+    if (body.status === 'Transferred') {
+      if (!body.newBedId) return NextResponse.json({ error: 'New bed is required for transfer.' }, { status: 400 })
+
       const newBed = await db.bed.findUnique({ where: { id: body.newBedId } })
       if (!newBed) return NextResponse.json({ error: 'New bed not found.' }, { status: 400 })
       if (newBed.status === 'Occupied') return NextResponse.json({ error: 'New bed is already occupied.' }, { status: 400 })
+      if (body.newBedId === current.bedId) return NextResponse.json({ error: 'New bed must be different from the current bed.' }, { status: 400 })
       await db.bed.update({ where: { id: current.bedId }, data: { status: 'Available' } })
       await db.bed.update({ where: { id: body.newBedId }, data: { status: 'Occupied' } })
+
+      const patient = await db.patient.findUnique({ where: { id: current.patientId } })
+      if (patient && patient.status !== 'Discharged' && patient.status !== 'Inactive') {
+        await db.patient.update({ where: { id: current.patientId }, data: { status: 'Admitted' } })
+      }
+
       data.bedId = body.newBedId
     }
 

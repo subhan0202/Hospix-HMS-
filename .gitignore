@@ -32,9 +32,25 @@ yarn-error.log*
 
 # env files (can opt-in for committing if needed)
 .env*
+!.env.example
+
+# local databases
+*.db
+*.sqlite
+*.sqlite3
+
+# private keys and certificates
+*.key
+*.p12
+*.pfx
 
 # vercel
 .vercel
+
+# OS and editor files
+Thumbs.db
+.idea/
+.vscode/
 
 
 # typescript

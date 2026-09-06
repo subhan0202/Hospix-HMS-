@@ -1,7 +1,8 @@
 # See https://help.github.com/articles/ignoring-files/ for more about ignoring files.
 
-# dependencies
-node_modules
+# Dependencies
+node_modules/
+.venv/
 /.pnp
 .pnp.*
 .yarn/*
@@ -10,61 +11,63 @@ node_modules
 !.yarn/releases
 !.yarn/versions
 
-# testing
-/coverage
+# Testing/cache
+/coverage/
+coverage/
+*.tsbuildinfo
 
-# next.js
+# Next.js / build
 /.next/
 /out/
+out/
 
-# production
-/build
+# Production
+/build/
+build/
+dist/
 
-# misc
+# Misc
 .DS_Store
-*.pem
 
-# debug
+# Logs
+*.log
 npm-debug.log*
 yarn-debug.log*
 yarn-error.log*
-.pnpm-debug.log*
+pnpm-debug.log*
 
-# env files (can opt-in for committing if needed)
-.env*
+# Environment
+.env
+.env.*
 !.env.example
 
-# local databases
+# Database
 *.db
 *.sqlite
 *.sqlite3
 
-# private keys and certificates
+# Secrets
+*.pem
 *.key
 *.p12
 *.pfx
 
-# vercel
-.vercel
+# Runtime/local
+*.pid
+Pictures/
+tool-results/
 
-# OS and editor files
+# OS/editor
 Thumbs.db
+desktop.ini
 .idea/
 .vscode/
 
+# Deployment/local provider output
+.vercel/
 
-# typescript
-*.tsbuildinfo
+# TypeScript
 next-env.d.ts
-local-*
 .claude
 .z-ai-config
-*.log
-dev.log
-dev.out.log
-test
-prompt
-
-server.log
-# Skills directory
 /skills/

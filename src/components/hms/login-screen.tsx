@@ -65,8 +65,8 @@ export function LoginScreen() {
               <HeartPulse className="size-7" />
             </div>
             <div>
-              <p className="text-lg font-bold tracking-tight">CarePlus</p>
-              <p className="text-xs text-teal-100">Medical Center</p>
+              <p className="text-lg font-bold tracking-tight">Hospix</p>
+              <p className="text-xs text-teal-100">Hospital System</p>
             </div>
           </div>
         </div>
@@ -93,7 +93,7 @@ export function LoginScreen() {
           </div>
         </div>
 
-        <p className="relative text-xs text-teal-200">© {new Date().getFullYear()} CarePlus Medical Center · v1.0.0</p>
+        <p className="relative text-xs text-teal-200">© {new Date().getFullYear()} Hospix · v1.0.0</p>
       </div>
 
       {/* Form panel */}
@@ -103,7 +103,7 @@ export function LoginScreen() {
             <div className="mx-auto flex size-12 items-center justify-center rounded-2xl bg-primary text-primary-foreground">
               <HeartPulse className="size-7" />
             </div>
-            <h1 className="text-xl font-bold">CarePlus Medical Center</h1>
+            <h1 className="text-xl font-bold">Hospix</h1>
             <p className="text-sm text-muted-foreground">Hospital Management System</p>
           </div>
 

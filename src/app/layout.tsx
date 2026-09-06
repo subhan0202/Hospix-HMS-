@@ -5,9 +5,9 @@ import { Toaster as SonnerToaster } from "@/components/ui/sonner";
 import { Providers } from "@/components/providers";
 
 export const metadata: Metadata = {
-  title: "CarePlus Medical Center — Hospital Management System",
-  description: "Professional Hospital Management System for CarePlus Medical Center. Manage patients, doctors, appointments, pharmacy, laboratory, billing and more.",
-  keywords: ["hospital management", "CarePlus", "HMS", "healthcare", "ERP"],
+  title: "Hospix",
+  description: "Professional Hospital Management System for Hospix. Manage patients, doctors, appointments, pharmacy, laboratory, billing and more.",
+  keywords: ["hospital management", "Hospix", "HMS", "healthcare", "ERP"],
 };
 
 export default function RootLayout({

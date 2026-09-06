@@ -26,7 +26,7 @@ export function AppShell() {
           <div className="flex size-12 items-center justify-center rounded-2xl bg-primary text-primary-foreground animate-pulse">
             <HeartPulse className="size-6" />
           </div>
-          <p className="text-sm">Loading CarePlus…</p>
+          <p className="text-sm">Loading Hospix…</p>
         </div>
       </div>
     )
@@ -48,13 +48,13 @@ export function AppShell() {
           <div className="mx-auto flex w-full max-w-7xl flex-col items-center justify-between gap-2 text-xs text-muted-foreground sm:flex-row">
             <div className="flex items-center gap-2">
               <HeartPulse className="size-3.5 text-primary" />
-              <span className="font-medium text-foreground">{settings?.hospitalName || 'CarePlus Medical Center'}</span>
+              <span className="font-medium text-foreground">{settings?.hospitalName || 'Hospix'}</span>
               <span className="hidden sm:inline">· Hospital Management System</span>
             </div>
             <div className="flex items-center gap-3">
               <span>v1.0.0</span>
               <span className="hidden sm:inline">·</span>
-              <span>© {new Date().getFullYear()} CarePlus. All rights reserved.</span>
+              <span>© {new Date().getFullYear()} Hospix. All rights reserved.</span>
             </div>
           </div>
         </footer>

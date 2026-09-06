@@ -10,14 +10,14 @@ export async function getSettings(): Promise<Record<string, string>> {
 
 export function settingDefault(key: string): string {
   const defaults: Record<string, string> = {
-    hospitalName: 'CarePlus Medical Center',
+    hospitalName: 'Hospix',
     address: '',
     phone: '',
     email: '',
     workingHours: '',
     currency: 'PKR',
     taxRate: '0',
-    logoText: 'CP',
+    logoText: 'HX',
   }
   return defaults[key] ?? ''
 }

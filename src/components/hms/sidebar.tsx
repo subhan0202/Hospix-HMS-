@@ -58,8 +58,8 @@ export function Sidebar() {
               <HeartPulse className="size-5" />
             </div>
             <div className="leading-tight">
-              <p className="text-sm font-bold tracking-tight">CarePlus</p>
-              <p className="text-[11px] text-muted-foreground">Medical Center</p>
+              <p className="text-sm font-bold tracking-tight">Hospix</p>
+              <p className="text-[11px] text-muted-foreground">Hospital System</p>
             </div>
           </div>
           <Button variant="ghost" size="icon" className="size-8 lg:hidden" onClick={() => setSidebarOpen(false)}>

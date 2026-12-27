@@ -1,96 +1,52 @@
-# 🏥 Hospix HMS
-### Hospital Management System
+<!-- Hospix branded header -->
+<div align="center">
 
-A modern Hospital Management System built to support organized healthcare management workflows with a clean, responsive and user-friendly interface.
+<img src="https://capsule-render.vercel.app/api?type=waving&color=0:0B1F33,100:0D9488&height=220&section=header&text=Hospix%20HMS&fontSize=56&fontColor=FFFFFF&desc=Hospital%20Management%20System&descSize=20&descAlignY=70&animation=fadeIn" width="100%" alt="Hospix HMS healthcare banner" />
 
-## 🚀 Project Overview
+**A modern digital platform for organized hospital management.**
 
-Hospix HMS is a web application developed using modern web technologies. It aims to provide a structured digital platform for hospital management workflows.
+![Next.js](https://img.shields.io/badge/Next.js-0B1F33?style=for-the-badge&logo=nextdotjs&logoColor=white)
+![React](https://img.shields.io/badge/React-0D9488?style=for-the-badge&logo=react&logoColor=white)
+![TypeScript](https://img.shields.io/badge/TypeScript-0B1F33?style=for-the-badge&logo=typescript&logoColor=white)
+![Prisma](https://img.shields.io/badge/Prisma-0D9488?style=for-the-badge&logo=prisma&logoColor=white)
+![Tailwind CSS](https://img.shields.io/badge/Tailwind_CSS-0B1F33?style=for-the-badge&logo=tailwindcss&logoColor=white)
 
-## 🛠️ Tech Stack
+[Overview](#project-overview) · [Tech Stack](#tech-stack) · [Setup](#installation--setup) · [Developer](#developer)
 
-| Technology | Purpose |
-|---|---|
-| Next.js | Web Framework |
-| React | UI Development |
-| TypeScript | Type Safety |
-| Prisma | Database ORM |
-| Tailwind CSS | Styling |
-| SQLite / Database | Database configuration |
-
-## ✨ Project Structure
-
-- `src/` — Application source code
-- `prisma/` — Database and Prisma configuration
-- `public/` — Static assets
-- `tests/` — Testing resources
-- `docs/` — Project documentation
-- `scripts/` — Utility scripts
-
-## ⚙️ Installation & Setup
-
-### Prerequisites
-- Node.js
-- Bun or npm
-- Database configured for Prisma
-
-### 1. Clone Repository
-
-```bash
-git clone https://github.com/subhan0202/Hospix-HMS-.git
-```
-
-### 2. Navigate to Project
-
-```bash
-cd Hospix-HMS-
-```
-
-### 3. Install Dependencies
-
-```bash
-npm install
-```
-
-### 4. Configure Environment
-
-Create a `.env` file in the project root:
-
-```env
-DATABASE_URL="your_database_connection_url"
-```
-
-Configure the database according to your Prisma schema.
-
-### 5. Generate Prisma Client
-
-```bash
-npx prisma generate
-```
-
-### 6. Start Development Server
-
-```bash
-npm run dev
-```
-
-Open `http://localhost:3000` in your browser.
-
-## 🎯 Project Goals
-
-- Modern web application architecture
-- Organized healthcare workflows
-- Responsive user interface
-- Maintainable and scalable code structure
-
-## 👨‍💻 Developer
-
-**Subhan Imran**
-
-- GitHub: [@subhan0202](https://github.com/subhan0202)
+</div>
 
 ---
 
-⭐ If you find this project interesting, consider giving it a star!
+## Project Overview
 
-**Hospix HMS — Modernizing Hospital Management.**
+Hospix HMS is a hospital management web application built with Next.js, React and TypeScript. It aims to support organized healthcare workflows through a clean, responsive interface and a structured database layer.
+
+### Project Goals
+
+- Organize hospital management workflows.
+- Provide a responsive, user-friendly interface.
+- Keep the application architecture maintainable.
+- Manage database access through Prisma.
+
+## Tech Stack
+
+| Technology | Purpose |
+|---|---|
+| Next.js | Web application framework |
+| React | User interface development |
+| TypeScript | Type safety |
+| Prisma | Database access and ORM |
+| Tailwind CSS | Styling and responsive layouts |
+| SQLite / configured database | Data storage |
+
+## Project Structure
+
+```text
+Hospix-HMS-/
+├── src/       # Application source code
+├── prisma/    # Prisma configuration and schema
+├── public/    # Static assets
+├── tests/     # Testing resources
+├── docs/      # Documentation
+├── scripts/   # Utility scripts
+└── README.md
